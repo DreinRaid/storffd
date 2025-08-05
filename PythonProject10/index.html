@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Панель Управления</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@1/css/pico.min.css">
+    <style>
+        /* ... стили остаются те же, что и в прошлый раз ... */
+    </style>
+</head>
+<body>
+    <main class="container">
+        <article id="dashboard">
+            <header>
+                <h2 id="greeting">Привет!</h2>
+            </header>
+            <button onclick="fetchState()">Обновить данные</button>
+
+            <section id="accounts_section">
+                <h2>Аккаунты (<span id="accounts-count">0</span>)</h2>
+                <div id="accounts-list"><progress></progress></div>
+            </section>
+
+            <section id="proxies_section">
+                <header><h2>Прокси (<span id="proxies-count">0</span>)</h2></header>
+                <div id="proxies-list"><progress></progress></div>
+                <footer>
+                    <input type="text" id="proxy-input" placeholder="socks5://user:pass@host:port">
+                    <button onclick="addProxy()">Добавить прокси</button>
+                </footer>
+            </section>
+        </article>
+    </main>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+
+        // ВАЖНО: Это адрес твоего сервера. Для локального теста используй ngrok.
+        // Для продакшена - адрес твоего сервера, где будет запущен web_server.py
+        const API_BASE_URL = "https://your-ngrok-or-server-url";
+        const USER_ID = tg.initDataUnsafe.user.id;
+
+        // --- API-клиент для общения с нашим сервером ---
+        async function api(endpoint, method = 'GET', body = null) {
+            const url = `${API_BASE_URL}/api/${endpoint}`;
+            const options = {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+            };
+            if (body) {
+                options.body = JSON.stringify(body);
+            }
+            const response = await fetch(url, options);
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.detail || 'Ошибка сервера');
+            }
+            return response.json();
+        }
+
+        // --- Функции для работы с данными ---
+        async function fetchState() {
+            try {
+                const data = await api(`get_state/${USER_ID}`);
+                render(data);
+            } catch (e) {
+                tg.showAlert(`Не удалось загрузить данные: ${e.message}`);
+            }
+        }
+
+        async function addProxy() {
+            const input = document.getElementById('proxy-input');
+            if (!input.value) return;
+            try {
+                await api('add_proxy', 'POST', { user_id: USER_ID, url: input.value });
+                input.value = '';
+                fetchState(); // Обновляем интерфейс
+            } catch (e) {
+                tg.showAlert(`Ошибка: ${e.message}`);
+            }
+        }
+
+        async function assignProxy(accountId, proxyId) {
+            try {
+                 await api('assign_proxy', 'POST', { user_id: USER_ID, account_id: accountId, proxy_id: parseInt(proxyId) });
+                 tg.HapticFeedback.notificationOccurred('success');
+            } catch(e) {
+                tg.showAlert(`Ошибка: ${e.message}`);
+            }
+        }
+
+        function render(data) {
+            // ... функция рендеринга из прошлого раза ...
+            // Она будет заполнять accList и proxyList на основе data.accounts и data.proxies
+        }
+
+        // Первоначальная загрузка
+        document.getElementById('greeting').innerText = `Привет, ${tg.initDataUnsafe.user.first_name}!`;
+        fetchState();
+    </script>
+</body>
+</html>
